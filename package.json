@@ -16,7 +16,7 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "viem": "^2.57.5"
+    "viem": "^2.58.15"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
@@ -30,6 +30,6 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }

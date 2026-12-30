@@ -1,4 +1,5 @@
 import { AddressLink } from "@/components/address-link";
+import { shortAddress } from "@/lib/address";
 import { CHAINS, type ChainKey } from "@/lib/chain/chains";
 import type { Flow, Transfer } from "@/lib/chain/facts";
 import { formatToken, formatUsd } from "@/lib/format";
@@ -12,22 +13,30 @@ function groupByAddress(flows: Flow[]): Flow[][] {
   return [...groups.values()];
 }
 
-function FlowRow({ flow }: { flow: Flow }) {
+function FlowRow({ flow, tokenHint }: { flow: Flow; tokenHint: string | null }) {
   const negative = (flow.amount?.value ?? flow.nftDelta ?? 0) < 0;
   const quantity = flow.amount
     ? formatToken(Math.abs(flow.amount.value), flow.amount.symbol)
-    : `${Math.abs(flow.nftDelta ?? 0)} ${flow.asset.replace(/ #$/, "")} NFT`;
+    : `${Math.abs(flow.nftDelta ?? 0)} ${flow.symbol} NFT`;
   return (
     <li className="grid grid-cols-[1fr_6.5rem] items-baseline gap-3 font-mono text-base sm:grid-cols-[1fr_8rem] sm:text-lg">
       <span className={`text-right ${negative ? "text-loss" : "text-gain"}`}>
         {negative ? "−" : "+"}
         {quantity}
+        {tokenHint && <span className="block text-sm text-ink-faint">token {tokenHint}</span>}
       </span>
       <span className="text-right text-sm text-ink-faint sm:text-base">
         {flow.amount?.usd != null ? formatUsd(Math.abs(flow.amount.usd)) : ""}
       </span>
     </li>
   );
+}
+
+/** When one address moves two assets with the same symbol, the token address tells them apart. */
+function tokenHint(flow: Flow, group: Flow[]): string | null {
+  const ambiguous = group.some((other) => other !== flow && other.symbol === flow.symbol);
+  if (!ambiguous || flow.asset === "native") return null;
+  return shortAddress(flow.asset.replace(/^nft:/, ""));
 }
 
 function transferText(t: Transfer): string {
@@ -65,7 +74,7 @@ export function BalanceChanges({
               <AddressLink value={group[0]!.address} explorer={explorer} />
               <ul className="mt-1.5 space-y-1">
                 {group.map((flow) => (
-                  <FlowRow key={flow.asset} flow={flow} />
+                  <FlowRow key={flow.asset} flow={flow} tokenHint={tokenHint(flow, group)} />
                 ))}
               </ul>
             </li>

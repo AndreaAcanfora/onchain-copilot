@@ -135,14 +135,14 @@ async function decodeAll(
   return { call, decodedLogs, contracts };
 }
 
-function buildFlows(transfers: Transfer[], from: Address): Flow[] {
-  const byKey = new Map<string, { address: AddressRef; asset: string; raw: bigint; template: Amount | null; usdPerUnit: number | null; nft: number }>();
-  const touch = (ref: AddressRef, asset: string, template: Amount | null) => {
+export function buildFlows(transfers: Transfer[], from: Address): Flow[] {
+  const byKey = new Map<string, { address: AddressRef; asset: string; symbol: string; raw: bigint; template: Amount | null; usdPerUnit: number | null; nft: number }>();
+  const touch = (ref: AddressRef, asset: string, symbol: string, template: Amount | null) => {
     const key = `${lower(ref.address)}|${asset}`;
     let entry = byKey.get(key);
     if (!entry) {
       const usdPerUnit = template && template.usd !== null && template.value !== 0 ? template.usd / template.value : null;
-      entry = { address: ref, asset, raw: 0n, template, usdPerUnit, nft: 0 };
+      entry = { address: ref, asset, symbol, raw: 0n, template, usdPerUnit, nft: 0 };
       byKey.set(key, entry);
     }
     return entry;
@@ -150,16 +150,17 @@ function buildFlows(transfers: Transfer[], from: Address): Flow[] {
 
   for (const t of transfers) {
     if (t.kind === "nft") {
-      const asset = `${t.token.symbol} #`;
+      // Prefixed: hybrid (ERC-404 style) contracts move both fungible units and NFTs.
+      const asset = `nft:${lower(t.token.address)}`;
       const qty = Number(t.quantity);
-      touch(t.from, asset, null).nft -= qty;
-      touch(t.to, asset, null).nft += qty;
+      touch(t.from, asset, t.token.symbol, null).nft -= qty;
+      touch(t.to, asset, t.token.symbol, null).nft += qty;
       continue;
     }
-    const asset = t.kind === "native" ? t.amount.symbol : t.token.symbol;
+    const asset = t.kind === "native" ? "native" : lower(t.token.address);
     const raw = BigInt(t.amount.raw);
-    touch(t.from, asset, t.amount).raw -= raw;
-    touch(t.to, asset, t.amount).raw += raw;
+    touch(t.from, asset, t.amount.symbol, t.amount).raw -= raw;
+    touch(t.to, asset, t.amount.symbol, t.amount).raw += raw;
   }
 
   const flows: Flow[] = [];
@@ -171,6 +172,7 @@ function buildFlows(transfers: Transfer[], from: Address): Flow[] {
       flows.push({
         address: e.address,
         asset: e.asset,
+        symbol: e.symbol,
         amount: {
           raw: e.raw.toString(),
           decimals: e.template.decimals,
@@ -181,7 +183,7 @@ function buildFlows(transfers: Transfer[], from: Address): Flow[] {
         nftDelta: null,
       });
     } else if (e.nft !== 0) {
-      flows.push({ address: e.address, asset: e.asset, amount: null, nftDelta: e.nft });
+      flows.push({ address: e.address, asset: e.asset, symbol: e.symbol, amount: null, nftDelta: e.nft });
     }
   }
 

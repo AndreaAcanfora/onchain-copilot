@@ -37,7 +37,7 @@ const cachedAnalysis = unstable_cache(
     if (result.kind !== "ok") throw new NotFinal(result);
     return result;
   },
-  ["analyze-transaction-v1"],
+  ["analyze-transaction-v2"],
   { revalidate: false },
 );
 

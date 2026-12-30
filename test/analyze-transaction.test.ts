@@ -1,14 +1,14 @@
 import { createPublicClient, custom, type PublicClient } from "viem";
 import { mainnet } from "viem/chains";
 import { describe, expect, it } from "vitest";
-import { analyzeTransaction } from "../lib/chain/analyze-transaction";
+import { analyzeTransaction, buildFlows } from "../lib/chain/analyze-transaction";
 import type { ChainDeps } from "../lib/chain/deps";
-import type { Flow, TxFacts } from "../lib/chain/facts";
+import type { Flow, Transfer, TxFacts } from "../lib/chain/facts";
 import { analyzeFixture, loadRecording } from "./fixtures";
 import { replayDeps } from "../lib/chain/recording";
 
-const flowOf = (facts: TxFacts, address: string, asset: string): Flow | undefined =>
-  facts.flows.find((f) => f.address.address.toLowerCase() === address.toLowerCase() && f.asset === asset);
+const flowOf = (facts: TxFacts, address: string, symbol: string): Flow | undefined =>
+  facts.flows.find((f) => f.address.address.toLowerCase() === address.toLowerCase() && f.symbol === symbol);
 
 describe("analyzeTransaction on recorded mainnet transactions", () => {
   it("prices a native ETH transfer at the block's historical price", async () => {
@@ -60,7 +60,7 @@ describe("analyzeTransaction on L2s and Avalanche", () => {
     const facts = await analyzeFixture("base-nft-mint");
     expect(facts.call).toMatchObject({ functionName: "safeMint", abiSource: "verified" });
     expect(facts.transfers[0]).toMatchObject({ kind: "nft", standard: "erc721", from: { label: "Null address" }, tokenId: "7912339" });
-    expect(flowOf(facts, facts.from.address, "BRZ #")?.nftDelta).toBe(1);
+    expect(flowOf(facts, facts.from.address, "BRZ")?.nftDelta).toBe(1);
   });
 
   it("includes the L1 data fee in a Base transaction's fee", async () => {
@@ -156,5 +156,32 @@ describe("analyzeTransaction against a flaky load-balanced RPC", () => {
     const result = await analyzeTransaction({ ...deps, client: flaky }, "ethereum", recording.hash);
     expect(result.kind).toBe("ok");
     expect(receiptCalls).toBe(2);
+  });
+});
+
+describe("buildFlows", () => {
+  const sender = { address: "0x1111111111111111111111111111111111111111", label: null } as const;
+  const other = { address: "0x2222222222222222222222222222222222222222", label: null } as const;
+  const usdc = (address: `0x${string}`, value: number, decimals: number, usd: number | null): Transfer => ({
+    kind: "erc20",
+    token: { address, symbol: "USDC", name: null, decimals },
+    from: sender,
+    to: other,
+    amount: { raw: String(BigInt(value) * 10n ** BigInt(decimals)), decimals, symbol: "USDC", value, usd },
+  });
+
+  it("keeps two tokens that share a symbol apart", () => {
+    const flows = buildFlows(
+      [
+        usdc("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 5, 6, 5),
+        usdc("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 1000, 18, null),
+      ],
+      sender.address,
+    );
+    const sent = flows.filter((f) => f.address.address === sender.address);
+    expect(sent.map((f) => [f.asset, f.amount?.value, f.amount?.usd])).toEqual([
+      ["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", -5, -5],
+      ["0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", -1000, null],
+    ]);
   });
 });

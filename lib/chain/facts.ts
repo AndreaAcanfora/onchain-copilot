@@ -63,7 +63,12 @@ export type Transfer =
 /** Net change of one asset for one address over the whole transaction. */
 export interface Flow {
   address: AddressRef;
+  /**
+   * Which asset this is: "native", a lowercase token address, or "nft:" plus one.
+   * Symbols are not identities: any contract can call itself USDC.
+   */
   asset: string;
+  symbol: string;
   amount: Amount | null;
   nftDelta: number | null;
 }
